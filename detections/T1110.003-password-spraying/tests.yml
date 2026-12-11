@@ -1,0 +1,113 @@
+# Casos de teste executados contra o Kustainer (emulador do Azure Data Explorer) na pipeline.
+# Todos os dados são FICTÍCIOS: domínio contoso-lab.com e IPs de documentação (RFC 5737).
+# TimeGenerated aceita offsets relativos a "agora" (-15m, -2h, -3d) para funcionar com ago().
+# `_repeat: N` gera N linhas substituindo {i} (1..N) em qualquer valor string.
+cases:
+  - name: tp_spray_com_login_bem_sucedido
+    type: true_positive
+    description: >-
+      IP 198.51.100.23 tenta 1 senha em 12 contas (erro 50126) e consegue entrar
+      em uma delas (ResultType 0). Deve gerar 1 alerta com CompromiseSuspected = true.
+    data:
+      SigninLogs:
+        - _repeat: 12
+          TimeGenerated: "-{i}m"
+          UserPrincipalName: "user{i}@contoso-lab.com"
+          IPAddress: 198.51.100.23
+          ResultType: "50126"
+          ResultDescription: Invalid username or password.
+          AppDisplayName: Office 365 Exchange Online
+          ClientAppUsed: Exchange ActiveSync
+          UserAgent: python-requests/2.31.0
+          LocationDetails: {countryOrRegion: NL, city: Amsterdam}
+          Status: {errorCode: 50126}
+        - TimeGenerated: "-30s"
+          UserPrincipalName: user7@contoso-lab.com
+          IPAddress: 198.51.100.23
+          ResultType: "0"
+          AppDisplayName: Office 365 Exchange Online
+          UserAgent: python-requests/2.31.0
+          LocationDetails: {countryOrRegion: NL, city: Amsterdam}
+          Status: {errorCode: 0}
+    expect:
+      row_count: 1
+      rows_contain:
+        - IPAddress: 198.51.100.23
+          DistinctUsers: 12
+          CompromiseSuspected: true
+          FirstCompromisedAccount: user7@contoso-lab.com
+          AlertSeverity: High
+
+  - name: tp_spray_sem_sucesso
+    type: true_positive
+    description: Spraying de 10 contas sem sucesso - alerta Medium.
+    data:
+      SigninLogs:
+        - _repeat: 10
+          TimeGenerated: "-{i}m"
+          UserPrincipalName: "colab{i}@contoso-lab.com"
+          IPAddress: 192.0.2.77
+          ResultType: "50126"
+          AppDisplayName: Azure Portal
+          UserAgent: Mozilla/5.0
+          LocationDetails: {countryOrRegion: RU}
+    expect:
+      row_count: 1
+      rows_contain:
+        - IPAddress: 192.0.2.77
+          CompromiseSuspected: false
+          AlertSeverity: Medium
+
+  - name: fp_usuario_esqueceu_senha
+    type: benign
+    description: >-
+      Um único usuário erra a senha 8 vezes (brute force/esquecimento, não spraying).
+      Não deve alertar: DistinctUsers = 1.
+    data:
+      SigninLogs:
+        - _repeat: 8
+          TimeGenerated: "-{i}m"
+          UserPrincipalName: maria.santos@contoso-lab.com
+          IPAddress: 192.0.2.50
+          ResultType: "50126"
+          AppDisplayName: Microsoft Teams
+          LocationDetails: {countryOrRegion: BR}
+    expect:
+      row_count: 0
+
+  - name: fp_nat_corporativo_apos_troca_de_senha
+    type: benign
+    description: >-
+      Após política de troca de senha, 20 colaboradores erram a senha atrás do NAT
+      corporativo 203.0.113.10 (allowlist). Não deve alertar.
+    data:
+      SigninLogs:
+        - _repeat: 20
+          TimeGenerated: "-{i}m"
+          UserPrincipalName: "func{i}@contoso-lab.com"
+          IPAddress: 203.0.113.10
+          ResultType: "50126"
+          AppDisplayName: Microsoft Teams
+          LocationDetails: {countryOrRegion: BR}
+    expect:
+      row_count: 0
+
+  - name: fp_brute_force_com_muitas_tentativas_por_conta
+    type: benign
+    description: >-
+      IP tenta 10 contas com ~6 tentativas cada (brute force agressivo, coberto por
+      outra regra). AttemptsPerUser > 3 - não deve alertar como spraying.
+    data:
+      SigninLogs:
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo1@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo2@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo3@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo4@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo5@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo6@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo7@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo8@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo9@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+        - {_repeat: 6, TimeGenerated: "-{i}m", UserPrincipalName: alvo10@contoso-lab.com, IPAddress: 192.0.2.99, ResultType: "50126"}
+    expect:
+      row_count: 0

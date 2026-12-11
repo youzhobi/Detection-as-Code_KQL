@@ -1,0 +1,51 @@
+id: 3f6c2a1e-8b4d-4c7a-9e21-5d0b7f3a9c41
+name: Password Spraying contra Entra ID a partir de um único IP
+description: >-
+  Detecta um único endereço IP gerando falhas de autenticação contra muitas contas
+  distintas do Entra ID com poucas tentativas por conta (padrão "low and slow" de
+  password spraying). Se o mesmo IP obtiver um login bem-sucedido na janela, o alerta
+  é elevado para High (provável comprometimento de conta).
+author: Detection Engineering Lab
+created: 2026-12-11
+modified: 2026-12-11
+version: 1.0.0
+status: production
+severity: Medium
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1110.003]
+data_sources:
+  - connector: AzureActiveDirectory
+    tables: [SigninLogs]
+query_frequency: PT1H
+query_period: PT1H
+trigger_operator: GreaterThan
+trigger_threshold: 0
+suppression:
+  enabled: true
+  duration: PT6H
+entity_mappings:
+  - entity_type: IP
+    field_mappings:
+      - identifier: Address
+        column: IPAddress
+  - entity_type: Account
+    field_mappings:
+      - identifier: FullName
+        column: FirstCompromisedAccount
+custom_details:
+  DistinctUsers: DistinctUsers
+  FailedAttempts: FailedAttempts
+  CompromiseSuspected: CompromiseSuspected
+false_positives:
+  - IP de saída (NAT/proxy) corporativo compartilhado por muitos usuários após troca de senha em massa.
+  - Ferramentas de testes de intrusão autorizados (Red Team) - devem estar em janela documentada.
+  - Aplicações legadas com credencial de serviço expirada tentando várias contas configuradas.
+tuning:
+  - Adicionar IPs de egress corporativo em `trustedEgressIPs` (ou migrar para uma Watchlist).
+  - Ajustar `minDistinctUsers` conforme o tamanho do tenant (tenants pequenos - 5; grandes - 20+).
+references:
+  - https://attack.mitre.org/techniques/T1110/003/
+  - https://learn.microsoft.com/entra/identity-platform/reference-error-codes
+  - https://learn.microsoft.com/security/operations/incident-response-playbook-password-spray
+tags: [identity, entra-id, brute-force, sentinel]

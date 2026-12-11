@@ -1,0 +1,93 @@
+name: Detection-as-Code CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-build:
+    name: Validar estrutura, schema, lint KQL e exportar Sentinel
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt
+
+      - name: Validar estrutura, YAML Schema, KQL lint, Playbooks e dados fictícios
+        run: python -m tools.validate --strict
+
+      - name: Executar testes unitários das ferramentas
+        run: pytest -v
+
+      - name: Verificar sincronismo do catálogo no README.md
+        run: python -m tools.generate_catalog --check
+
+      - name: Compilar testes KQL (dry-run)
+        run: python -m tools.run_kql_tests --dry-run --dump-dir dist/test-queries
+
+      - name: Exportar ARM Template (Sentinel) e MITRE ATT&CK Navigator Layer
+        run: python -m tools.export_sentinel --out dist
+
+      - name: Publicar artefatos gerados
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-and-mitre-artifacts
+          path: |
+            dist/sentinel-analytics-rules.json
+            dist/mitre-attack-layer.json
+            dist/test-queries/
+
+  kql-integration-tests:
+    name: Executar queries KQL contra emulador Kusto (Kustainer)
+    runs-on: ubuntu-latest
+    needs: validate-and-build
+    services:
+      kustainer:
+        image: mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
+        env:
+          ACCEPT_EULA: Y
+        ports:
+          - 8080:8080
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt
+
+      - name: Aguardar Kustainer ficar pronto
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf -X POST http://localhost:8080/v2/rest/query \
+              -H "Content-Type: application/json" \
+              -d '{"db":"NetDefaultDB","csl":"print ok=1"}' > /dev/null; then
+              echo "Kustainer pronto!"
+              exit 0
+            fi
+            echo "Aguardando Kustainer ($i/30)..."
+            sleep 2
+          done
+          echo "Timeout aguardando Kustainer"
+          exit 1
+
+      - name: Rodar suíte de testes KQL (True Positives + Benignos + Edge Cases)
+        run: python -m tools.run_kql_tests --endpoint http://localhost:8080 --db NetDefaultDB

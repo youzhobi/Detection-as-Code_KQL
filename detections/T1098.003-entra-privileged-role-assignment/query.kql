@@ -1,0 +1,67 @@
+// =====================================================================================
+// Detecção : Atribuição de papel privilegiado no Entra ID fora do processo aprovado
+// MITRE    : T1098.003 - Account Manipulation: Additional Cloud Roles (Persistence / PrivEsc)
+// Fonte    : AuditLogs (conector Microsoft Entra ID) - Category "RoleManagement"
+// Lógica   : Atribuições bem-sucedidas (diretas ou via PIM) de papéis Tier 0/Tier 1,
+//            excluindo ativações de PIM (uso normal de papel elegível) e a automação aprovada.
+// Contexto : Auto-atribuição, atribuição direta (fora do PIM) e horário não comercial
+//            são expostos como colunas para priorização pelo analista.
+// =====================================================================================
+// ---------------- Parâmetros de tuning ----------------
+let lookback = 1h;
+let tier0Roles = dynamic(["Global Administrator", "Privileged Role Administrator",
+                          "Privileged Authentication Administrator", "Hybrid Identity Administrator"]);
+let privilegedRoles = array_concat(tier0Roles, dynamic([
+    "Security Administrator", "Application Administrator", "Cloud Application Administrator",
+    "Exchange Administrator", "SharePoint Administrator", "User Administrator",
+    "Authentication Administrator", "Conditional Access Administrator", "Intune Administrator",
+    "Azure DevOps Administrator", "Partner Tier2 Support"]));
+// Contas/apps de governança aprovados (em produção: Watchlist 'ApprovedIdentityAutomation')
+let approvedActors = dynamic(["svc-iga-automation@contoso-lab.com"]);
+let tzOffset = -3h;                    // America/Sao_Paulo
+let businessHourStart = 8;
+let businessHourEnd = 19;
+// ---------------- Eventos de atribuição de papel ----------------
+AuditLogs
+| where TimeGenerated > ago(lookback)
+| where Category == "RoleManagement"
+| where OperationName has "member to role"           // cobre "Add member to role" e variantes de PIM
+| where OperationName !has "PIM activation"           // ativação de papel elegível = uso esperado
+| where Result =~ "success"
+| extend Actor = iff(isnotempty(tostring(InitiatedBy.user.userPrincipalName)),
+                     tostring(InitiatedBy.user.userPrincipalName),
+                     tostring(InitiatedBy.app.displayName))
+| extend ActorIPAddress = tostring(InitiatedBy.user.ipAddress)
+| where Actor !in~ (approvedActors) and Actor != "MS-PIM"
+// Principal alvo (usuário/SP/grupo) e papel aparecem em posições diferentes conforme a operação
+| mv-apply TR = TargetResources on (
+    summarize
+        TargetPrincipal = take_anyif(
+                              iff(isnotempty(tostring(TR.userPrincipalName)), tostring(TR.userPrincipalName), tostring(TR.displayName)),
+                              tostring(TR["type"]) in ("User", "ServicePrincipal", "Group")),
+        TargetType      = take_anyif(tostring(TR["type"]), tostring(TR["type"]) in ("User", "ServicePrincipal", "Group")),
+        RoleFromTarget  = take_anyif(tostring(TR.displayName), tostring(TR["type"]) == "Role")
+  )
+// Nome do papel em modifiedProperties (valor vem entre aspas: "\"Global Administrator\"")
+// O iff garante ao menos 1 elemento para o registro nunca ser descartado pelo mv-apply.
+| extend PropsToScan = iff(array_length(TargetResources[0].modifiedProperties) > 0,
+                      TargetResources[0].modifiedProperties, dynamic([{}]))
+| mv-apply Prop = PropsToScan on (
+    summarize RoleFromProperty = take_anyif(trim(@'"', tostring(Prop.newValue)), tostring(Prop.displayName) == "Role.DisplayName")
+  )
+| extend RoleName = iff(isnotempty(RoleFromProperty), RoleFromProperty, RoleFromTarget)
+| where RoleName in~ (privilegedRoles)
+// ---------------- Contexto de risco ----------------
+| extend LocalHour = hourofday(TimeGenerated + tzOffset)
+| extend OutsideBusinessHours = LocalHour < businessHourStart or LocalHour >= businessHourEnd
+                                or toint(dayofweek(TimeGenerated + tzOffset) / 1d) in (0, 6)   // domingo/sábado
+| extend IsSelfAssignment = Actor =~ TargetPrincipal
+| extend AssignmentType = case(OperationName has "eligible", "Elegível (PIM)",
+                               OperationName has "PIM", "Ativa (PIM)",
+                               "Direta (fora do PIM)")
+| extend IsTier0 = RoleName in~ (tier0Roles)
+| extend AlertSeverity = iff(IsTier0 or IsSelfAssignment or AssignmentType == "Direta (fora do PIM)", "High", "Medium")
+| project
+    TimeGenerated, OperationName, Actor, ActorIPAddress, TargetPrincipal, TargetType, RoleName, IsTier0,
+    AssignmentType, IsSelfAssignment, OutsideBusinessHours, AlertSeverity, CorrelationId
+| order by TimeGenerated desc

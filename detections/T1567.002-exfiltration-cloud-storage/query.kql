@@ -1,0 +1,64 @@
+// =====================================================================================
+// Detecção : Exfiltração para armazenamento em nuvem acima do baseline do usuário
+// MITRE    : T1567.002 - Exfiltration Over Web Service: Exfiltration to Cloud Storage
+// Fonte    : CommonSecurityLog (proxy/NGFW via CEF - ex.: Zscaler, Palo Alto, Fortinet)
+// Lógica   : Volume enviado na última hora para domínios de file sharing
+//              >= minUploadMB (piso absoluto)            E
+//              > baselineMultiplier x maior hora dos últimos 14 dias do próprio usuário
+// Por quê  : Limiar fixo gera FP com quem usa o serviço rotineiramente; baseline puro gera FP
+//            com volumes irrelevantes. A combinação dos dois mantém o alerta acionável.
+// =====================================================================================
+// ---------------- Parâmetros de tuning ----------------
+let lookback = 1h;
+let baselinePeriod = 14d;
+let minUploadMB = 100.0;
+let baselineMultiplier = 5.0;
+// Categoria "file sharing / personal storage" NÃO sancionada (em produção: Watchlist)
+let exfilDomains = dynamic(["mega.nz", "mega.io", "wetransfer.com", "transfer.sh", "gofile.io",
+                            "file.io", "sendspace.com", "anonfiles.com", "dropbox.com",
+                            "dropboxusercontent.com", "mediafire.com", "pcloud.com", "filebin.net",
+                            "temp.sh", "pixeldrain.com", "drive.google.com"]);
+// ---------------- Tráfego de upload para file sharing (1 leitura da tabela) ----------------
+let uploads = materialize(
+    CommonSecurityLog
+    | where TimeGenerated > ago(baselinePeriod)
+    | where isnotempty(SourceUserName) and SentBytes > 0
+    | where DeviceAction !in~ ("deny", "block", "blocked", "drop")   // só tráfego que de fato saiu
+    | extend Domain = tolower(DestinationHostName)
+    | where Domain has_any (exfilDomains)
+    | project TimeGenerated, SourceUserName = tolower(SourceUserName), SourceIP, Domain, RequestURL,
+              RequestMethod, SentBytes
+);
+// ---------------- Baseline: maior volume horário de cada usuário (excluindo a janela atual) ----------------
+let baseline = uploads
+    | where TimeGenerated <= ago(lookback)
+    | summarize HourlyBytes = sum(SentBytes) by SourceUserName, bin(TimeGenerated, 1h)
+    | summarize BaselineHourlyMax = max(HourlyBytes), BaselineActiveHours = count() by SourceUserName;
+// ---------------- Janela atual ----------------
+uploads
+| where TimeGenerated > ago(lookback)
+| summarize
+    UploadBytes = sum(SentBytes),
+    Requests    = count(),
+    Domains     = make_set(Domain, 20),
+    SampleURLs  = make_set(RequestURL, 10),
+    SourceIPs   = make_set(SourceIP, 10),
+    FirstSeen   = min(TimeGenerated),
+    LastSeen    = max(TimeGenerated)
+    by SourceUserName
+| join kind=leftouter baseline on SourceUserName
+| project-away SourceUserName1
+| extend BaselineHourlyMax = coalesce(BaselineHourlyMax, long(0)),
+         BaselineActiveHours = coalesce(BaselineActiveHours, long(0))
+| extend UploadMB = round(UploadBytes / 1048576.0, 2),
+         BaselineHourlyMaxMB = round(BaselineHourlyMax / 1048576.0, 2)
+| where UploadMB >= minUploadMB
+| where UploadBytes > baselineMultiplier * BaselineHourlyMax
+| extend DeviationFactor = iff(BaselineHourlyMax == 0, real(null), round(UploadBytes / todouble(BaselineHourlyMax), 1))
+| extend FirstTimeUsage = BaselineActiveHours == 0
+| extend PrimaryDomain = tostring(Domains[0]), PrimarySourceIP = tostring(SourceIPs[0])
+| extend AlertSeverity = iff(UploadMB >= 1024 or FirstTimeUsage, "High", "Medium")
+| project
+    FirstSeen, LastSeen, SourceUserName, UploadMB, BaselineHourlyMaxMB, DeviationFactor, FirstTimeUsage,
+    Requests, AlertSeverity, PrimaryDomain, PrimarySourceIP, Domains, SampleURLs, SourceIPs
+| order by UploadMB desc

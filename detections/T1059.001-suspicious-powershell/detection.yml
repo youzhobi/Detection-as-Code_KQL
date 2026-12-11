@@ -1,0 +1,58 @@
+id: 7a1d9e54-2c3b-4f86-a0d7-1e9c5b8f2a63
+name: PowerShell suspeito com score de risco (encoded, download cradle, AMSI bypass)
+description: >-
+  Detecta execuções de PowerShell que combinam múltiplos indicadores ofensivos -
+  comando codificado em Base64 (decodificado na própria query), download cradles,
+  Invoke-Expression, bypass de AMSI, janela oculta e processo pai incomum (Office,
+  script hosts). Usa um modelo de pontuação: um indicador isolado não alerta,
+  reduzindo drasticamente falsos positivos de scripts administrativos.
+author: Detection Engineering Lab
+created: 2026-12-11
+modified: 2026-12-11
+version: 1.0.0
+status: production
+severity: High
+mitre:
+  tactics: [Execution, DefenseEvasion]
+  techniques: [T1059.001, T1027.010, T1562.001]
+data_sources:
+  - connector: MicrosoftThreatProtection
+    tables: [DeviceProcessEvents]
+query_frequency: PT15M
+query_period: PT1H
+trigger_operator: GreaterThan
+trigger_threshold: 0
+suppression:
+  enabled: false
+  duration: PT1H
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - identifier: HostName
+        column: DeviceName
+  - entity_type: Account
+    field_mappings:
+      - identifier: Name
+        column: AccountName
+      - identifier: NTDomain
+        column: AccountDomain
+  - entity_type: Process
+    field_mappings:
+      - identifier: CommandLine
+        column: ProcessCommandLine
+custom_details:
+  RiskScore: RiskScore
+  Indicators: Indicators
+  DecodedCommand: DecodedCommand
+false_positives:
+  - Ferramentas de gestão (SCCM/Intune, RMM) que usam -EncodedCommand - tratadas por allowlist de processo pai.
+  - Scripts de instalação de software que baixam pacotes (download sem IEX/encoded não atinge o score).
+tuning:
+  - Ajustar `minRiskScore` (padrão 4). Valores menores aumentam cobertura e FP.
+  - Incluir agentes de gestão legítimos em `trustedParents` somente após validação do hash/caminho.
+references:
+  - https://attack.mitre.org/techniques/T1059/001/
+  - https://attack.mitre.org/techniques/T1027/010/
+  - https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_pwsh
+  - https://learn.microsoft.com/defender-xdr/advanced-hunting-deviceprocessevents-table
+tags: [endpoint, powershell, defender-for-endpoint, living-off-the-land]

@@ -1,0 +1,58 @@
+// =====================================================================================
+// Detecção : MFA Fatigue (push bombing) com possível aprovação indevida
+// MITRE    : T1621 - Multi-Factor Authentication Request Generation (Credential Access)
+// Fonte    : SigninLogs (conector Microsoft Entra ID)
+// Lógica   : >= N falhas de MFA (500121 = senha correta, 2º fator negado/sem resposta)
+//            para o mesmo usuário na janela. A senha já está com o atacante!
+//            Login com sucesso APÓS o início da rajada => provável aprovação por cansaço.
+// =====================================================================================
+// ---------------- Parâmetros de tuning ----------------
+let lookback = 1h;
+let minMfaFailures = 5;
+let mfaFailureCode = "500121";     // Authentication failed during strong authentication request
+// ---------------- Base ----------------
+let signins = materialize(
+    SigninLogs
+    | where TimeGenerated > ago(lookback)
+    | where ResultType in (mfaFailureCode, "0")
+    | project TimeGenerated, UserPrincipalName = tolower(UserPrincipalName), ResultType, IPAddress,
+              AppDisplayName, Country = tostring(LocationDetails.countryOrRegion),
+              FailureDetail = tostring(Status.additionalDetails)
+);
+// ---------------- Rajada de falhas de MFA por usuário ----------------
+let mfaBombing = signins
+    | where ResultType == mfaFailureCode
+    | summarize
+        MfaFailures   = count(),
+        FirstFailure  = min(TimeGenerated),
+        LastFailure   = max(TimeGenerated),
+        SourceIPs     = make_set(IPAddress, 10),
+        Countries     = make_set(Country, 10),
+        Apps          = make_set(AppDisplayName, 10),
+        FailureDetails = make_set(FailureDetail, 5)
+        by UserPrincipalName
+    | where MfaFailures >= minMfaFailures;
+// ---------------- Logins com sucesso DEPOIS do início da rajada ----------------
+let approvedAfterBombing = signins
+    | where ResultType == "0"
+    | join kind=inner (mfaBombing | project UserPrincipalName, FirstFailure) on UserPrincipalName
+    | where TimeGenerated > FirstFailure
+    | summarize
+        ApprovedSignIns  = count(),
+        FirstApprovalAt  = min(TimeGenerated),
+        ApprovedFromIPs  = make_set(IPAddress, 10)
+        by UserPrincipalName;
+// ---------------- Resultado ----------------
+mfaBombing
+| join kind=leftouter approvedAfterBombing on UserPrincipalName
+| project-away UserPrincipalName1
+| extend ApprovedSignIns = coalesce(ApprovedSignIns, long(0))
+| extend PossibleCompromise = ApprovedSignIns > 0
+| extend BurstDurationMin = round((LastFailure - FirstFailure) / 1m, 1)
+| extend FirstSourceIP = tostring(SourceIPs[0])
+| extend AlertSeverity = iff(PossibleCompromise, "High", "Medium")
+| project
+    FirstFailure, LastFailure, UserPrincipalName, MfaFailures, BurstDurationMin, PossibleCompromise,
+    ApprovedSignIns, FirstApprovalAt, ApprovedFromIPs, AlertSeverity, FirstSourceIP, SourceIPs,
+    Countries, Apps, FailureDetails
+| order by PossibleCompromise desc, MfaFailures desc

@@ -1,0 +1,96 @@
+# Casos de teste - dados FICTÍCIOS (tenant contoso-lab.com, IPs RFC 5737).
+cases:
+  - name: tp_push_bombing_seguido_de_aprovacao
+    type: true_positive
+    description: >-
+      Atacante com a senha de r.souza dispara 8 pushes (negados/ignorados) às 2h da manhã
+      e o 9º é aprovado. Esperado: PossibleCompromise = true, severidade High.
+    data:
+      SigninLogs:
+        - _repeat: 8
+          TimeGenerated: "-{i}m"
+          UserPrincipalName: r.souza@contoso-lab.com
+          IPAddress: 198.51.100.88
+          ResultType: "500121"
+          ResultDescription: Authentication failed during strong authentication request.
+          AppDisplayName: Office 365 Exchange Online
+          LocationDetails: {countryOrRegion: US, city: Ashburn}
+          Status: {errorCode: 500121, additionalDetails: MFA denied; user declined the authentication}
+        - TimeGenerated: "-20s"
+          UserPrincipalName: r.souza@contoso-lab.com
+          IPAddress: 198.51.100.88
+          ResultType: "0"
+          AppDisplayName: Office 365 Exchange Online
+          LocationDetails: {countryOrRegion: US, city: Ashburn}
+          Status: {errorCode: 0}
+    expect:
+      row_count: 1
+      rows_contain:
+        - UserPrincipalName: r.souza@contoso-lab.com
+          MfaFailures: 8
+          PossibleCompromise: true
+          AlertSeverity: High
+          FirstSourceIP: 198.51.100.88
+
+  - name: tp_push_bombing_sem_aprovacao
+    type: true_positive
+    description: 6 pushes negados, usuário resistiu. Alerta Medium (senha comprometida mesmo assim!).
+    data:
+      SigninLogs:
+        - _repeat: 6
+          TimeGenerated: "-{i}m"
+          UserPrincipalName: l.martins@contoso-lab.com
+          IPAddress: 192.0.2.120
+          ResultType: "500121"
+          AppDisplayName: Azure Portal
+          Status: {errorCode: 500121, additionalDetails: MFA denied; user did not respond to mobile app notification}
+    expect:
+      row_count: 1
+      rows_contain:
+        - UserPrincipalName: l.martins@contoso-lab.com
+          PossibleCompromise: false
+          AlertSeverity: Medium
+
+  - name: fp_usuario_com_problema_no_celular
+    type: benign
+    description: >-
+      Usuário sem sinal no celular falha o MFA 2 vezes e depois entra normalmente.
+      Abaixo do limiar - não alerta.
+    data:
+      SigninLogs:
+        - _repeat: 2
+          TimeGenerated: "-1{i}m"
+          UserPrincipalName: f.oliveira@contoso-lab.com
+          IPAddress: 203.0.113.10
+          ResultType: "500121"
+          AppDisplayName: Microsoft Teams
+        - TimeGenerated: "-5m"
+          UserPrincipalName: f.oliveira@contoso-lab.com
+          IPAddress: 203.0.113.10
+          ResultType: "0"
+          AppDisplayName: Microsoft Teams
+    expect:
+      row_count: 0
+
+  - name: edge_sucesso_antes_da_rajada_nao_conta
+    type: edge_case
+    description: >-
+      Garante a lógica temporal: login com sucesso ANTES das falhas não marca
+      PossibleCompromise. A rajada ainda gera 1 alerta Medium.
+    data:
+      SigninLogs:
+        - TimeGenerated: "-50m"
+          UserPrincipalName: t.rocha@contoso-lab.com
+          IPAddress: 203.0.113.10
+          ResultType: "0"
+        - _repeat: 5
+          TimeGenerated: "-{i}m"
+          UserPrincipalName: t.rocha@contoso-lab.com
+          IPAddress: 192.0.2.200
+          ResultType: "500121"
+    expect:
+      row_count: 1
+      rows_contain:
+        - UserPrincipalName: t.rocha@contoso-lab.com
+          PossibleCompromise: false
+          ApprovedSignIns: 0

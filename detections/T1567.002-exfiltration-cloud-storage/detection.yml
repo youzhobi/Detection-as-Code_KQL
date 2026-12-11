@@ -1,0 +1,56 @@
+id: 9b4e7c21-0f6a-4d58-b3c9-2e8a1f5d7c06
+name: Exfiltração para serviço de armazenamento em nuvem acima do baseline do usuário
+description: >-
+  Detecta usuários que enviam (upload) um volume anômalo de dados para serviços de
+  compartilhamento de arquivos/armazenamento em nuvem não sancionados (MEGA, WeTransfer,
+  transfer.sh, Dropbox pessoal etc.) a partir de logs de proxy/firewall (CEF). O alerta
+  exige volume mínimo absoluto E desvio em relação ao baseline de 14 dias do próprio
+  usuário, eliminando ruído de quem usa esses serviços rotineiramente.
+author: Detection Engineering Lab
+created: 2026-12-11
+modified: 2026-12-11
+version: 1.0.0
+status: test
+severity: High
+mitre:
+  tactics: [Exfiltration]
+  techniques: [T1567.002]
+data_sources:
+  - connector: CefAma
+    tables: [CommonSecurityLog]
+query_frequency: PT1H
+query_period: P14D
+trigger_operator: GreaterThan
+trigger_threshold: 0
+suppression:
+  enabled: true
+  duration: PT4H
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - identifier: Name
+        column: SourceUserName
+  - entity_type: IP
+    field_mappings:
+      - identifier: Address
+        column: PrimarySourceIP
+  - entity_type: URL
+    field_mappings:
+      - identifier: Url
+        column: PrimaryDomain
+custom_details:
+  UploadMB: UploadMB
+  BaselineHourlyMaxMB: BaselineHourlyMaxMB
+  Domains: Domains
+false_positives:
+  - Usuário que passou a usar legitimamente um serviço de transferência com cliente/fornecedor.
+  - Backup pessoal autorizado (deve ser tratado por política de DLP/CASB, não por exceção na regra).
+tuning:
+  - Manter `exfilDomains` alinhado à categoria "File Sharing/Storage" do proxy/CASB.
+  - Domínios sancionados (ex. tenant corporativo do OneDrive/SharePoint) nunca entram em `exfilDomains`.
+  - Ajustar `minUploadMB` e `baselineMultiplier` conforme o perfil da empresa.
+references:
+  - https://attack.mitre.org/techniques/T1567/002/
+  - https://learn.microsoft.com/azure/azure-monitor/reference/tables/commonsecuritylog
+  - https://learn.microsoft.com/azure/sentinel/connect-cef-syslog-ama
+tags: [network, proxy, exfiltration, insider-threat, ueba, sentinel]

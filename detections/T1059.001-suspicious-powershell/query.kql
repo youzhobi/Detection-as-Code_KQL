@@ -1,0 +1,54 @@
+// =====================================================================================
+// Detecção : PowerShell suspeito com score de risco
+// MITRE    : T1059.001 PowerShell | T1027.010 Command Obfuscation | T1562.001 Disable Tools (AMSI)
+// Fonte    : DeviceProcessEvents (Microsoft Defender for Endpoint via conector Defender XDR)
+// Lógica   : Cada indicador ofensivo soma pontos; alerta somente com RiskScore >= minRiskScore.
+//            O payload de -EncodedCommand é decodificado (UTF-16LE) e também inspecionado,
+//            pois atacantes codificam justamente para esconder IEX/DownloadString.
+// Performance: filtro por FileName (coluna indexada) antes de qualquer regex.
+// =====================================================================================
+// ---------------- Parâmetros de tuning ----------------
+let lookback = 1h;
+let minRiskScore = 4;
+let powershellBinaries = dynamic(["powershell.exe", "pwsh.exe", "powershell_ise.exe"]);
+// Processos pai que normalmente NÃO deveriam lançar PowerShell
+let suspiciousParents = dynamic(["winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "mshta.exe",
+                                 "wscript.exe", "cscript.exe", "wmiprvse.exe", "rundll32.exe", "regsvr32.exe"]);
+// Agentes de gestão legítimos validados (allowlist)
+let trustedParents = dynamic(["ccmexec.exe", "intunemanagementextension.exe", "senseir.exe"]);
+// ---------------- Candidatos ----------------
+DeviceProcessEvents
+| where TimeGenerated > ago(lookback)
+| where FileName in~ (powershellBinaries)
+| where tolower(InitiatingProcessFileName) !in (trustedParents)
+// Extrai o payload de -e / -ec / -enc / -EncodedCommand (sem confundir com -ExecutionPolicy / -ep)
+| extend EncodedPayload = extract(@"(?i)\s[-/]e(?:c|n[a-z]*)?\s+([A-Za-z0-9+/]{16,}={0,2})", 1, ProcessCommandLine)
+// PowerShell codifica em UTF-16LE: decodifica e remove os bytes nulos intercalados
+| extend DecodedCommand = iff(isnotempty(EncodedPayload),
+                              replace_regex(base64_decode_tostring(EncodedPayload), @"\x00", ""), "")
+| extend FullCommand = strcat(ProcessCommandLine, " ", DecodedCommand)
+// ---------------- Indicadores (cada um pontua) ----------------
+| extend
+    IndEncoded      = isnotempty(EncodedPayload),
+    IndDownload     = FullCommand matches regex @"(?i)(downloadstring|downloadfile|downloaddata|net\.webclient|invoke-webrequest|\biwr\b|start-bitstransfer|invoke-restmethod|\birm\b)",
+    IndExecution    = FullCommand matches regex @"(?i)(\biex\b|invoke-expression|\.invoke\(\)|\[scriptblock\]::create)",
+    IndAmsiBypass   = FullCommand matches regex @"(?i)(amsiutils|amsiinitfailed|amsiscanbuffer|amsicontext)",
+    IndHidden       = FullCommand matches regex @"(?i)\s[-/]w(?:indowstyle|in|i)?\s+(hidden|1)\b",
+    IndNoProfile    = FullCommand matches regex @"(?i)\s[-/]nop(?:rofile)?\b",
+    IndPolicyBypass = FullCommand matches regex @"(?i)\s[-/](?:ep|exec|executionpolicy)\s+(bypass|unrestricted)",
+    IndBadParent    = tolower(InitiatingProcessFileName) in (suspiciousParents)
+| extend RiskScore = 2 * toint(IndEncoded) + 2 * toint(IndDownload) + 2 * toint(IndExecution)
+                   + 3 * toint(IndAmsiBypass) + 1 * toint(IndHidden) + 1 * toint(IndNoProfile)
+                   + 1 * toint(IndPolicyBypass) + 2 * toint(IndBadParent)
+| where RiskScore >= minRiskScore
+// ---------------- Enriquecimento p/ o analista ----------------
+| extend Indicators = bag_pack(
+        "EncodedCommand", IndEncoded, "DownloadCradle", IndDownload, "InvokeExpression", IndExecution,
+        "AmsiBypass", IndAmsiBypass, "HiddenWindow", IndHidden, "NoProfile", IndNoProfile,
+        "ExecPolicyBypass", IndPolicyBypass, "SuspiciousParent", IndBadParent)
+| extend AlertSeverity = case(RiskScore >= 8 or IndAmsiBypass, "High", RiskScore >= 6, "Medium", "Low")
+| project
+    TimeGenerated, DeviceName, DeviceId, AccountDomain, AccountName, RiskScore, AlertSeverity, Indicators,
+    FileName, ProcessCommandLine, DecodedCommand, InitiatingProcessFileName, InitiatingProcessCommandLine,
+    SHA256, ReportId
+| order by RiskScore desc, TimeGenerated desc

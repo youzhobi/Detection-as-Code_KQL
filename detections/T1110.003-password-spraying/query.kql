@@ -1,0 +1,60 @@
+// =====================================================================================
+// Detecção : Password Spraying contra Entra ID a partir de um único IP
+// MITRE    : T1110.003 - Brute Force: Password Spraying (TA0006 Credential Access)
+// Fonte    : SigninLogs (conector Microsoft Entra ID)
+// Lógica   : 1 IP -> muitas contas distintas -> poucas tentativas por conta.
+//            Se o mesmo IP tiver um login com sucesso na janela => provável comprometimento.
+// Redução de falsos positivos:
+//   * Somente códigos de erro de credencial (ignora MFA, CA, dispositivo, etc.)
+//   * Exige N usuários distintos E baixa média de tentativas por usuário
+//     (diferencia spraying de um usuário que esqueceu a senha ou de brute force clássico)
+//   * Allowlist de IPs de egress corporativo
+// =====================================================================================
+// ---------------- Parâmetros de tuning ----------------
+let lookback = 1h;
+let minDistinctUsers = 10;        // contas distintas atacadas pelo mesmo IP
+let maxAttemptsPerUser = 3.0;     // spraying = poucas tentativas por conta (evita lockout)
+// 50126 = usuário/senha inválidos | 50053 = conta bloqueada (smart lockout) | 50055 = senha expirada
+let credentialFailureCodes = dynamic(["50126", "50053", "50055"]);
+// IPs de egress corporativo conhecidos (em produção: _GetWatchlist('TrustedEgressIPs'))
+let trustedEgressIPs = dynamic(["203.0.113.10", "203.0.113.11"]);
+// ---------------- Base: autenticações da janela (1 única leitura da tabela) ----------------
+let signins = materialize(
+    SigninLogs
+    | where TimeGenerated > ago(lookback)
+    | where isnotempty(IPAddress) and IPAddress !in (trustedEgressIPs)
+    | project TimeGenerated, IPAddress, UserPrincipalName, ResultType, AppDisplayName, UserAgent,
+              Country = tostring(LocationDetails.countryOrRegion)
+);
+// ---------------- Falhas de credencial agregadas por IP ----------------
+let sprayCandidates = signins
+    | where ResultType in (credentialFailureCodes)
+    | summarize
+        FailedAttempts = count(),
+        DistinctUsers  = dcount(UserPrincipalName),
+        TargetedUsers  = make_set(UserPrincipalName, 100),
+        TargetedApps   = make_set(AppDisplayName, 10),
+        UserAgents     = make_set(UserAgent, 10),
+        Countries      = make_set(Country, 10),
+        FirstSeen      = min(TimeGenerated),
+        LastSeen       = max(TimeGenerated)
+        by IPAddress
+    | where DistinctUsers >= minDistinctUsers
+    | extend AttemptsPerUser = round(todouble(FailedAttempts) / DistinctUsers, 2)
+    | where AttemptsPerUser <= maxAttemptsPerUser;
+// ---------------- Logins bem-sucedidos do mesmo IP (possível conta comprometida) ----------------
+let successfulFromSameIP = signins
+    | where ResultType == "0"
+    | summarize CompromisedAccounts = make_set(UserPrincipalName, 50) by IPAddress;
+// ---------------- Resultado ----------------
+sprayCandidates
+| join kind=leftouter successfulFromSameIP on IPAddress
+| project-away IPAddress1
+| extend CompromiseSuspected = coalesce(array_length(CompromisedAccounts), 0) > 0
+| extend FirstCompromisedAccount = tostring(CompromisedAccounts[0])
+| extend AlertSeverity = iff(CompromiseSuspected, "High", "Medium")
+| project
+    FirstSeen, LastSeen, IPAddress, DistinctUsers, FailedAttempts, AttemptsPerUser,
+    CompromiseSuspected, CompromisedAccounts, FirstCompromisedAccount, AlertSeverity,
+    TargetedUsers, TargetedApps, UserAgents, Countries
+| order by CompromiseSuspected desc, DistinctUsers desc

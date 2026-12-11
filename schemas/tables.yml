@@ -1,0 +1,68 @@
+# Esquemas (subconjunto) das tabelas do Microsoft Sentinel / Defender XDR usadas nos testes.
+# O harness de testes usa estes tipos para gerar `datatable()` em KQL e executar cada
+# detecção contra dados 100% fictícios em um emulador do Kusto (Kustainer).
+#
+# Tipos suportados: string, datetime, long, int, real, bool, dynamic
+# Referências oficiais:
+#   https://learn.microsoft.com/azure/azure-monitor/reference/tables/signinlogs
+#   https://learn.microsoft.com/azure/azure-monitor/reference/tables/auditlogs
+#   https://learn.microsoft.com/defender-xdr/advanced-hunting-deviceprocessevents-table
+#   https://learn.microsoft.com/azure/azure-monitor/reference/tables/commonsecuritylog
+
+SigninLogs:
+  TimeGenerated: datetime
+  UserPrincipalName: string
+  UserDisplayName: string
+  IPAddress: string
+  ResultType: string
+  ResultDescription: string
+  AppDisplayName: string
+  ClientAppUsed: string
+  UserAgent: string
+  LocationDetails: dynamic
+  Status: dynamic
+  AuthenticationRequirement: string
+  ConditionalAccessStatus: string
+  CorrelationId: string
+
+AuditLogs:
+  TimeGenerated: datetime
+  OperationName: string
+  Category: string
+  Result: string
+  LoggedByService: string
+  InitiatedBy: dynamic
+  TargetResources: dynamic
+  AdditionalDetails: dynamic
+  CorrelationId: string
+
+DeviceProcessEvents:
+  TimeGenerated: datetime
+  DeviceId: string
+  DeviceName: string
+  AccountDomain: string
+  AccountName: string
+  AccountSid: string
+  FileName: string
+  FolderPath: string
+  SHA256: string
+  ProcessCommandLine: string
+  ProcessId: long
+  InitiatingProcessFileName: string
+  InitiatingProcessCommandLine: string
+  InitiatingProcessAccountName: string
+  ReportId: long
+
+CommonSecurityLog:
+  TimeGenerated: datetime
+  DeviceVendor: string
+  DeviceProduct: string
+  DeviceAction: string
+  SourceIP: string
+  SourceUserName: string
+  DestinationIP: string
+  DestinationHostName: string
+  RequestURL: string
+  RequestMethod: string
+  SentBytes: long
+  ReceivedBytes: long

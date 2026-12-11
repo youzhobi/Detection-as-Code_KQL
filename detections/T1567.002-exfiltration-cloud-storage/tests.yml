@@ -1,0 +1,56 @@
+# Casos de teste - dados FICTÍCIOS. 1 MB = 1048576 bytes.
+cases:
+  - name: tp_upload_massivo_para_mega
+    type: true_positive
+    description: >-
+      Colaborador em desligamento envia 600 MB para mega.nz em 30 min. Baseline:
+      uploads esporádicos de ~5 MB para Dropbox nos últimos dias. Fator ~120x.
+    data:
+      CommonSecurityLog:
+        - {_repeat: 5, TimeGenerated: "-{i}d", DeviceVendor: Zscaler, DeviceProduct: NSSWeblog, DeviceAction: Allowed, SourceIP: 10.10.20.31, SourceUserName: m.costa@contoso-lab.com, DestinationHostName: www.dropbox.com, RequestURL: "https://www.dropbox.com/upload", RequestMethod: POST, SentBytes: 5242880, ReceivedBytes: 2048}
+        - {_repeat: 3, TimeGenerated: "-{i}0m", DeviceVendor: Zscaler, DeviceProduct: NSSWeblog, DeviceAction: Allowed, SourceIP: 10.10.20.31, SourceUserName: m.costa@contoso-lab.com, DestinationHostName: "gfs270n{i}.userstorage.mega.nz", RequestURL: "https://gfs270n{i}.userstorage.mega.nz/ul/abc{i}", RequestMethod: POST, SentBytes: 209715200, ReceivedBytes: 512}
+    expect:
+      row_count: 1
+      rows_contain:
+        - SourceUserName: m.costa@contoso-lab.com
+          UploadMB: 600
+          FirstTimeUsage: false
+          AlertSeverity: Medium
+          Domains: [gfs270n1.userstorage.mega.nz]
+
+  - name: tp_primeiro_uso_transfer_sh
+    type: true_positive
+    description: Usuário sem nenhum histórico envia 150 MB para transfer.sh (primeiro uso = High).
+    data:
+      CommonSecurityLog:
+        - {TimeGenerated: "-15m", DeviceVendor: Palo Alto Networks, DeviceAction: allow, SourceIP: 10.10.30.7, SourceUserName: dev.ops3@contoso-lab.com, DestinationHostName: transfer.sh, RequestURL: "https://transfer.sh/backup.tar.gz", RequestMethod: PUT, SentBytes: 157286400}
+    expect:
+      row_count: 1
+      rows_contain:
+        - SourceUserName: dev.ops3@contoso-lab.com
+          FirstTimeUsage: true
+          AlertSeverity: High
+
+  - name: fp_usuario_que_usa_wetransfer_rotineiramente
+    type: benign
+    description: >-
+      Equipe de marketing envia ~250 MB/h para agência via WeTransfer todo dia.
+      Hoje enviou 400 MB - abaixo de 5x o baseline (1250 MB). Não alerta.
+    data:
+      CommonSecurityLog:
+        - {_repeat: 10, TimeGenerated: "-{i}d", DeviceAction: Allowed, SourceIP: 10.10.40.12, SourceUserName: a.lima@contoso-lab.com, DestinationHostName: wetransfer.com, RequestURL: "https://wetransfer.com/api/v4/transfers", RequestMethod: POST, SentBytes: 262144000}
+        - {TimeGenerated: "-20m", DeviceAction: Allowed, SourceIP: 10.10.40.12, SourceUserName: a.lima@contoso-lab.com, DestinationHostName: wetransfer.com, RequestURL: "https://wetransfer.com/api/v4/transfers", RequestMethod: POST, SentBytes: 419430400}
+    expect:
+      row_count: 0
+
+  - name: fp_upload_para_sharepoint_corporativo_e_bloqueados
+    type: benign
+    description: >-
+      2 GB para o SharePoint corporativo (sancionado) e 500 MB para mega.nz
+      BLOQUEADOS pelo proxy. Nenhum dado saiu para destino não sancionado.
+    data:
+      CommonSecurityLog:
+        - {TimeGenerated: "-10m", DeviceAction: Allowed, SourceIP: 10.10.50.5, SourceUserName: p.alves@contoso-lab.com, DestinationHostName: contosolab.sharepoint.com, RequestURL: "https://contosolab.sharepoint.com/sites/fin", RequestMethod: POST, SentBytes: 2147483648}
+        - {TimeGenerated: "-5m", DeviceAction: Blocked, SourceIP: 10.10.50.5, SourceUserName: p.alves@contoso-lab.com, DestinationHostName: mega.nz, RequestURL: "https://mega.nz/upload", RequestMethod: POST, SentBytes: 524288000}
+    expect:
+      row_count: 0

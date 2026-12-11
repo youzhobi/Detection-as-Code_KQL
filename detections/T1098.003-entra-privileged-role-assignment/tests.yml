@@ -1,0 +1,126 @@
+# Casos de teste - dados FICTÍCIOS (tenant contoso-lab.com, IPs RFC 5737).
+cases:
+  - name: tp_helpdesk_comprometido_atribui_global_admin
+    type: true_positive
+    description: >-
+      Conta de helpdesk comprometida atribui Global Administrator diretamente
+      (fora do PIM) a outra conta controlada pelo atacante.
+    data:
+      AuditLogs:
+        - TimeGenerated: "-10m"
+          OperationName: Add member to role
+          Category: RoleManagement
+          Result: success
+          LoggedByService: Core Directory
+          CorrelationId: 11111111-aaaa-4bbb-8ccc-000000000001
+          InitiatedBy: {user: {userPrincipalName: it.helpdesk@contoso-lab.com, ipAddress: 198.51.100.40}}
+          TargetResources:
+            - type: User
+              userPrincipalName: j.silva@contoso-lab.com
+              displayName: João Silva
+              modifiedProperties:
+                - {displayName: Role.ObjectID, oldValue: null, newValue: '"a1b2c3d4-0000-4000-8000-000000000001"'}
+                - {displayName: Role.DisplayName, oldValue: null, newValue: '"Global Administrator"'}
+                - {displayName: Role.TemplateId, oldValue: null, newValue: '"62e90394-69f5-4237-9190-012177145e10"'}
+            - {type: Role, displayName: Global Administrator}
+    expect:
+      row_count: 1
+      rows_contain:
+        - Actor: it.helpdesk@contoso-lab.com
+          TargetPrincipal: j.silva@contoso-lab.com
+          RoleName: Global Administrator
+          AssignmentType: Direta (fora do PIM)
+          IsSelfAssignment: false
+          AlertSeverity: High
+
+  - name: tp_auto_atribuicao_elegivel_permanente_via_pim
+    type: true_positive
+    description: >-
+      Atacante com Privileged Role Admin se torna elegível permanente a
+      Privileged Authentication Administrator (persistência discreta via PIM).
+      modifiedProperties vazio - o papel vem do TargetResource do tipo Role.
+    data:
+      AuditLogs:
+        - TimeGenerated: "-5m"
+          OperationName: Add eligible member to role in PIM completed (permanent)
+          Category: RoleManagement
+          Result: success
+          LoggedByService: PIM
+          InitiatedBy: {user: {userPrincipalName: adm.backup@contoso-lab.com, ipAddress: 192.0.2.66}}
+          TargetResources:
+            - {type: Role, displayName: Privileged Authentication Administrator, modifiedProperties: []}
+            - {type: Request, displayName: null}
+            - {type: User, userPrincipalName: adm.backup@contoso-lab.com, displayName: Adm Backup}
+    expect:
+      row_count: 1
+      rows_contain:
+        - RoleName: Privileged Authentication Administrator
+          IsSelfAssignment: true
+          AssignmentType: Elegível (PIM)
+          AlertSeverity: High
+
+  - name: fp_ativacao_pim_normal
+    type: benign
+    description: Admin ativa seu papel elegível pelo PIM (MS-PIM adiciona o membro). Uso esperado.
+    data:
+      AuditLogs:
+        - TimeGenerated: "-15m"
+          OperationName: Add member to role completed (PIM activation)
+          Category: RoleManagement
+          Result: success
+          InitiatedBy: {user: {userPrincipalName: paula.adm@contoso-lab.com, ipAddress: 203.0.113.10}}
+          TargetResources:
+            - {type: Role, displayName: Security Administrator, modifiedProperties: []}
+            - {type: User, userPrincipalName: paula.adm@contoso-lab.com}
+        - TimeGenerated: "-15m"
+          OperationName: Add member to role
+          Category: RoleManagement
+          Result: success
+          InitiatedBy: {app: {displayName: MS-PIM, servicePrincipalId: 00000000-0000-4000-8000-00000000abcd}}
+          TargetResources:
+            - type: User
+              userPrincipalName: paula.adm@contoso-lab.com
+              modifiedProperties:
+                - {displayName: Role.DisplayName, oldValue: null, newValue: '"Security Administrator"'}
+    expect:
+      row_count: 0
+
+  - name: fp_papel_nao_privilegiado_e_falha
+    type: benign
+    description: >-
+      Atribuição de "Reports Reader" (não privilegiado), uma tentativa FALHA de
+      atribuir Global Admin e uma atribuição feita pela automação de IGA aprovada.
+    data:
+      AuditLogs:
+        - TimeGenerated: "-20m"
+          OperationName: Add member to role
+          Category: RoleManagement
+          Result: success
+          InitiatedBy: {user: {userPrincipalName: gestor.ti@contoso-lab.com}}
+          TargetResources:
+            - type: User
+              userPrincipalName: estagiario@contoso-lab.com
+              modifiedProperties:
+                - {displayName: Role.DisplayName, oldValue: null, newValue: '"Reports Reader"'}
+        - TimeGenerated: "-18m"
+          OperationName: Add member to role
+          Category: RoleManagement
+          Result: failure
+          InitiatedBy: {user: {userPrincipalName: estagiario@contoso-lab.com}}
+          TargetResources:
+            - type: User
+              userPrincipalName: estagiario@contoso-lab.com
+              modifiedProperties:
+                - {displayName: Role.DisplayName, oldValue: null, newValue: '"Global Administrator"'}
+        - TimeGenerated: "-12m"
+          OperationName: Add member to role
+          Category: RoleManagement
+          Result: success
+          InitiatedBy: {user: {userPrincipalName: svc-iga-automation@contoso-lab.com}}
+          TargetResources:
+            - type: User
+              userPrincipalName: novo.admin@contoso-lab.com
+              modifiedProperties:
+                - {displayName: Role.DisplayName, oldValue: null, newValue: '"Exchange Administrator"'}
+    expect:
+      row_count: 0

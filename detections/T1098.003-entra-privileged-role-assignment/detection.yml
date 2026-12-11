@@ -1,0 +1,55 @@
+id: c2e8f1a7-5d94-4b3e-8f12-6a7d0c9e4b85
+name: Atribuição de papel privilegiado no Entra ID fora do processo aprovado
+description: >-
+  Detecta a atribuição (ativa ou elegível) de papéis privilegiados do Entra ID -
+  Global Administrator, Privileged Role Administrator, Security Administrator etc. -
+  feita fora do fluxo aprovado (automação de IGA / ativação de PIM). Destaca
+  auto-atribuição, atribuição direta fora do PIM e alterações fora do horário comercial,
+  padrões típicos de escalonamento de privilégio e persistência após comprometimento.
+author: Detection Engineering Lab
+created: 2026-12-11
+modified: 2026-12-11
+version: 1.0.0
+status: production
+severity: High
+mitre:
+  tactics: [Persistence, PrivilegeEscalation]
+  techniques: [T1098.003]
+data_sources:
+  - connector: AzureActiveDirectory
+    tables: [AuditLogs]
+query_frequency: PT15M
+query_period: PT1H
+trigger_operator: GreaterThan
+trigger_threshold: 0
+suppression:
+  enabled: false
+  duration: PT1H
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - identifier: FullName
+        column: Actor
+  - entity_type: Account
+    field_mappings:
+      - identifier: FullName
+        column: TargetPrincipal
+  - entity_type: IP
+    field_mappings:
+      - identifier: Address
+        column: ActorIPAddress
+custom_details:
+  RoleName: RoleName
+  AssignmentType: AssignmentType
+  IsSelfAssignment: IsSelfAssignment
+false_positives:
+  - Onboarding legítimo de administradores feito manualmente sem passar pelo processo de IGA.
+  - Exercícios de break-glass documentados.
+tuning:
+  - Cadastrar a(s) conta(s)/app(s) de automação aprovada(s) em `approvedActors`.
+  - Ajustar `tzOffset` e a janela de horário comercial para o fuso da empresa.
+references:
+  - https://attack.mitre.org/techniques/T1098/003/
+  - https://learn.microsoft.com/entra/identity/role-based-access-control/privileged-roles-permissions
+  - https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-how-to-use-audit-log
+tags: [identity, entra-id, privilege-escalation, pim, sentinel]

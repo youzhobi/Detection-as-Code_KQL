@@ -1,0 +1,50 @@
+id: e5a3b8d6-1c7f-4a29-9d40-8f2b6e0c3a17
+name: MFA Fatigue (push bombing) com possível aprovação indevida
+description: >-
+  Detecta um usuário recebendo uma rajada de solicitações de MFA negadas ou não
+  respondidas (ResultType 500121) em curto período - técnica de "MFA fatigue / push
+  bombing" usada por grupos como Lapsus$ e Scattered Spider após obter a senha. Se
+  houver login bem-sucedido do usuário depois do início da rajada, o alerta é elevado
+  para High (o usuário provavelmente aprovou o push por cansaço).
+author: Detection Engineering Lab
+created: 2026-12-11
+modified: 2026-12-11
+version: 1.0.0
+status: production
+severity: Medium
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1621]
+data_sources:
+  - connector: AzureActiveDirectory
+    tables: [SigninLogs]
+query_frequency: PT30M
+query_period: PT1H
+trigger_operator: GreaterThan
+trigger_threshold: 0
+suppression:
+  enabled: true
+  duration: PT2H
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - identifier: FullName
+        column: UserPrincipalName
+  - entity_type: IP
+    field_mappings:
+      - identifier: Address
+        column: FirstSourceIP
+custom_details:
+  MfaFailures: MfaFailures
+  PossibleCompromise: PossibleCompromise
+false_positives:
+  - Problemas no Authenticator (celular sem rede, troca de aparelho) gerando várias falhas legítimas.
+  - Aplicações com reautenticação agressiva (ex. cliente legado em loop).
+tuning:
+  - Ajustar `minMfaFailures` (padrão 5 em 1h).
+  - Avaliar migração para MFA com number matching / phishing-resistant, que mitiga a técnica.
+references:
+  - https://attack.mitre.org/techniques/T1621/
+  - https://learn.microsoft.com/entra/identity/authentication/how-to-mfa-number-match
+  - https://learn.microsoft.com/entra/identity-platform/reference-error-codes
+tags: [identity, entra-id, mfa, sentinel]
