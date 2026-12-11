@@ -16,10 +16,19 @@ Repositório estruturado como **Detection-as-Code (DaC)** para **Microsoft Senti
 
 ```mermaid
 flowchart LR
-    A["detections/&lt;MITRE&gt;-&lt;slug&gt;/\ndetection.yml · query.kql\nscenario.md · playbook.md · tests.yml"] --> B["CI: validate.py\nSchema · KQL Lint · Playbook\nGuarda de Dados Fictícios"]
-    B --> C["CI: Kustainer (ADX)\nExecuta query.kql contra\nTrue Positives + Benignos"]
-    C --> D["export_sentinel.py\nARM Template (Sentinel)\n+ ATT&CK Navigator Layer"]
-    D --> E["Microsoft Sentinel\n(Deploy via IaC)"]
+    A["detections/Txxxx-slug/
+    detection.yml · query.kql
+    scenario.md · playbook.md · tests.yml"] --> B["CI: validate.py
+    Schema · KQL Lint · Playbook
+    Guarda de Dados Fictícios"]
+    B --> C["CI: Kustainer (ADX)
+    Executa query.kql contra
+    True Positives + Benignos"]
+    C --> D["export_sentinel.py
+    ARM Template (Sentinel)
+    + ATT&CK Navigator Layer"]
+    D --> E["Microsoft Sentinel
+    (Deploy via IaC)"]
 ```
 
 ### Por que Detection-as-Code?
@@ -68,7 +77,7 @@ flowchart LR
 │   ├── export_sentinel.py          # Gera ARM Template (Sentinel) + ATT&CK Navigator Layer
 │   └── generate_catalog.py         # Sincroniza a tabela de cobertura neste README
 ├── tests/test_tools.py             # Testes unitários das ferramentas
-└── docs/linkedin-post.md           # Roteiro de publicação do projeto no LinkedIn
+└── pyproject.toml                  # Configuração do pytest (pythonpath)
 ```
 
 ---

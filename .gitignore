@@ -4,5 +4,6 @@ __pycache__/
 .venv/
 venv/
 dist/
+docs/linkedin-post.md
 .DS_Store
 Thumbs.db
