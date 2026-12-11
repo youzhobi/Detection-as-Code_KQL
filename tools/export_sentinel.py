@@ -127,36 +127,55 @@ def build_arm_template(detections: list[Detection]) -> dict[str, Any]:
 
 def build_attack_navigator_layer(detections: list[Detection]) -> dict[str, Any]:
     """Gera um layer JSON v4.5 compatível com https://mitre-attack.github.io/attack-navigator/."""
-    entries: dict[tuple[str, str], dict[str, Any]] = {}
+    entries: dict[str, dict[str, Any]] = {}
+    parents_with_subs: set[str] = set()
+
     for det in detections:
         m = det.meta
         score = STATUS_SCORE.get(m.get("status", "experimental"), 1)
-        tactics = [TACTIC_TO_NAVIGATOR[t] for t in m["mitre"]["tactics"] if t in TACTIC_TO_NAVIGATOR]
+        comment = f"[{m['status']}] {m['name']} ({det.slug})"
         for tech in m["mitre"]["techniques"]:
-            for tactic in tactics:
-                key = (tech, tactic)
-                prev = entries.get(key)
-                comment = f"[{m['status']}] {m['name']} ({det.slug})"
-                if prev:
-                    prev["score"] = max(prev["score"], score)
-                    prev["comment"] += f"\n{comment}"
-                else:
-                    entries[key] = {
-                        "techniqueID": tech,
-                        "tactic": tactic,
-                        "score": score,
-                        "enabled": True,
-                        "showSubtechniques": "." in tech,
-                        "comment": comment,
-                    }
+            if "." in tech:
+                parents_with_subs.add(tech.split(".", 1)[0])
+            prev = entries.get(tech)
+            if prev:
+                prev["score"] = max(prev["score"], score)
+                prev["comment"] += f"\n{comment}"
+            else:
+                entries[tech] = {
+                    "techniqueID": tech,
+                    "score": score,
+                    "enabled": True,
+                    "showSubtechniques": False,
+                    "comment": comment,
+                }
+
+    # Garante que a técnica-pai apareça expandida no Navigator para exibir as subtécnicas verdes
+    for parent in sorted(parents_with_subs):
+        if parent in entries:
+            entries[parent]["showSubtechniques"] = True
+        else:
+            entries[parent] = {
+                "techniqueID": parent,
+                "enabled": True,
+                "showSubtechniques": True,
+            }
 
     return {
         "name": "Detection-as-Code KQL Lab — Cobertura MITRE ATT&CK",
-        "versions": {"attack": "15", "navigator": "4.9.5", "layer": "4.5"},
+        "versions": {"attack": "20", "navigator": "5.1.1", "layer": "4.5"},
         "domain": "enterprise-attack",
         "description": "Layer gerado automaticamente a partir dos arquivos detection.yml do repositório.",
-        "sorting": 0,
-        "layout": {"layout": "side", "showID": True, "showName": True},
+        "sorting": 3,
+        "layout": {
+            "layout": "side",
+            "showID": True,
+            "showName": True,
+            "showAggregateScores": True,
+            "countUnscored": False,
+            "aggregateFunction": "max",
+            "expandedSubtechniques": "annotated",
+        },
         "hideDisabled": False,
         "techniques": list(entries.values()),
         "gradient": {
