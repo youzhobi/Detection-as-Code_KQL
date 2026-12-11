@@ -30,7 +30,7 @@ jobs:
         run: python -m tools.validate --strict
 
       - name: Executar testes unitários das ferramentas
-        run: pytest -v
+        run: python -m pytest -v
 
       - name: Verificar sincronismo do catálogo no README.md
         run: python -m tools.generate_catalog --check
