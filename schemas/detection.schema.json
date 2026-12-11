@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/detection-as-code-kql/schemas/detection.schema.json",
+  "$id": "https://github.com/youzhobi/Detection-as-Code_KQL/blob/main/schemas/detection.schema.json",
   "title": "Detection metadata",
   "description": "Contrato de metadados de cada detecção (detection.yml). Compatível com os campos de uma Scheduled Analytics Rule do Microsoft Sentinel.",
   "type": "object",

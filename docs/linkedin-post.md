@@ -13,7 +13,7 @@ Este arquivo traz **duas opções prontas** de post para divulgar o projeto no L
   2. **Matriz MITRE ATT&CK Navigator:** print do heatmap gerado automaticamente.
   3. **Query KQL + Teste de Falso Positivo:** lado a lado de um trecho de `query.kql` (ex.: `T1059.001` decodificando Base64 com score de risco ou `T1567.002` com baseline de 14 dias) e o `tests.yml`.
   4. **GitHub Actions verde ✅:** mostrando o Kustainer executando os 22 casos de teste automaticamente.
-- [ ] Atualizar o campo `author` nos `detection.yml` com seu nome ou `@github` antes do primeiro commit (opcional, mas deixa o portfólio com a sua assinatura).
+- [x] Atualizar o campo `author` nos `detection.yml` com sua assinatura (`Willian (@youzhobi)`).
 
 ---
 
@@ -46,7 +46,7 @@ Este arquivo traz **duas opções prontas** de post para divulgar o projeto no L
 >
 > O projeto é 100% open-source e aberto a feedbacks da comunidade de Blue Team e Detection Engineering!
 >
-> 🔗 Repositório no GitHub: [COLE_SEU_LINK_AQUI]
+> 🔗 Repositório no GitHub: https://github.com/youzhobi/Detection-as-Code_KQL
 >
 > Qual técnica do MITRE ATT&CK você incluiria na v2? (Estou pensando em `T1098.001` credenciais em Service Principal e `T1114.003` regras de encaminhamento no Exchange.)
 >
@@ -67,6 +67,6 @@ Este arquivo traz **duas opções prontas** de post para divulgar o projeto no L
 >
 > Arraste para ver a arquitetura, os bastidores da pipeline e o mapa de cobertura 👉
 >
-> 🔗 Link do repositório nos comentários (ou aqui: [COLE_SEU_LINK_AQUI])
+> 🔗 Link do repositório nos comentários (ou aqui: https://github.com/youzhobi/Detection-as-Code_KQL)
 >
 > #DetectionEngineering #BlueTeam #SOC #KQL #MicrosoftSentinel #AzureSecurity #MITREATTACK #SecOps

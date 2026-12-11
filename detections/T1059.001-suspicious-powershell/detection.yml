@@ -6,7 +6,7 @@ description: >-
   Invoke-Expression, bypass de AMSI, janela oculta e processo pai incomum (Office,
   script hosts). Usa um modelo de pontuação: um indicador isolado não alerta,
   reduzindo drasticamente falsos positivos de scripts administrativos.
-author: Detection Engineering Lab
+author: Willian (@youzhobi)
 created: 2026-12-11
 modified: 2026-12-11
 version: 1.0.0

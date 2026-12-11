@@ -6,7 +6,7 @@ description: >-
   bombing" usada por grupos como Lapsus$ e Scattered Spider após obter a senha. Se
   houver login bem-sucedido do usuário depois do início da rajada, o alerta é elevado
   para High (o usuário provavelmente aprovou o push por cansaço).
-author: Detection Engineering Lab
+author: Willian (@youzhobi)
 created: 2026-12-11
 modified: 2026-12-11
 version: 1.0.0

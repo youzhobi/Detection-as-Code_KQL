@@ -6,7 +6,7 @@ description: >-
   feita fora do fluxo aprovado (automação de IGA / ativação de PIM). Destaca
   auto-atribuição, atribuição direta fora do PIM e alterações fora do horário comercial,
   padrões típicos de escalonamento de privilégio e persistência após comprometimento.
-author: Detection Engineering Lab
+author: Willian (@youzhobi)
 created: 2026-12-11
 modified: 2026-12-11
 version: 1.0.0

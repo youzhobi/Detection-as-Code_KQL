@@ -3,7 +3,7 @@
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE%20ATT%26CK-Enterprise%20v15-red?style=flat-square)
 ![SIEM](https://img.shields.io/badge/Microsoft-Sentinel%20%7C%20Defender%20XDR-0078D4?style=flat-square)
 ![Language](https://img.shields.io/badge/Query-KQL-blueviolet?style=flat-square)
-![CI](https://img.shields.io/badge/CI-GitHub%20Actions%20%2B%20Kustainer-2088FF?style=flat-square)
+[![Detection-as-Code CI](https://github.com/youzhobi/Detection-as-Code_KQL/actions/workflows/ci.yml/badge.svg)](https://github.com/youzhobi/Detection-as-Code_KQL/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
 Repositório estruturado como **Detection-as-Code (DaC)** para **Microsoft Sentinel** e **Microsoft Defender XDR**. Cada pasta representa **uma técnica do MITRE ATT&CK** e reúne o ciclo completo de Engenharia de Detecção: simulação em laboratório, query KQL otimizada com foco em baixos falsos positivos, playbook CSIRT acionável, metadados validados por JSON Schema e testes automatizados em CI.

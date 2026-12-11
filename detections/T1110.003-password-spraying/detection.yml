@@ -5,7 +5,7 @@ description: >-
   distintas do Entra ID com poucas tentativas por conta (padrão "low and slow" de
   password spraying). Se o mesmo IP obtiver um login bem-sucedido na janela, o alerta
   é elevado para High (provável comprometimento de conta).
-author: Detection Engineering Lab
+author: Willian (@youzhobi)
 created: 2026-12-11
 modified: 2026-12-11
 version: 1.0.0

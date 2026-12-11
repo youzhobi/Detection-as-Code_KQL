@@ -6,7 +6,7 @@ description: >-
   transfer.sh, Dropbox pessoal etc.) a partir de logs de proxy/firewall (CEF). O alerta
   exige volume mínimo absoluto E desvio em relação ao baseline de 14 dias do próprio
   usuário, eliminando ruído de quem usa esses serviços rotineiramente.
-author: Detection Engineering Lab
+author: Willian (@youzhobi)
 created: 2026-12-11
 modified: 2026-12-11
 version: 1.0.0
